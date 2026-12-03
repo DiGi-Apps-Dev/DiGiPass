@@ -451,6 +451,20 @@ async function gestisci(m, mittente) {
       if (mittente.tab?.id !== undefined) await inSospeso.set(mittente.tab.id, p);
       return { proposta: { sito: p.sito, utente: p.utente, tipo } };
     }
+    // Pagina di cambio password del sito (vecchia, nuova, ripeti): si cerca la voce di questo sito che ha la password
+    // vecchia e si chiede «Aggiornare la password?» con quella nuova. Da sola non salva mai.
+    case 'cambioPassword': {
+      if (!(await pronto()) || !host || typeof m.vecchia !== 'string' || typeof m.nuova !== 'string' || !m.vecchia || !m.nuova || m.vecchia === m.nuova) return { niente: true };
+      if (host === dominio((await conf()).url)) return { niente: true };
+      const utente = typeof m.utente === 'string' ? m.utente.trim() : '';
+      const conVecchia = suggerimenti(host).filter((x) => voceDelSito(x.id, host)?.password === m.vecchia);
+      const gia = conVecchia.find((x) => utente && x.utente === utente) || conVecchia[0];
+      if (!gia) return { niente: true };
+      const tipo = gia.fonte === 'Cassaforte' ? 'cassaforte' : 'memoria';
+      const p = { tipo, idEsistente: gia.id, sito: conIp(host) && portaPagina ? `${host}:${portaPagina}` : host, utente: gia.utente || '', password: m.nuova, quando: Date.now() };
+      if (mittente.tab?.id !== undefined) await inSospeso.set(mittente.tab.id, p);
+      return { proposta: { sito: p.sito, utente: p.utente, tipo } };
+    }
     case 'conferma': {
       const p = mittente.tab ? await inSospeso.get(mittente.tab.id) : null;
       if (!p || m.scelta === 'no') { if (mittente.tab) await inSospeso.delete(mittente.tab.id); return { ok: true }; }

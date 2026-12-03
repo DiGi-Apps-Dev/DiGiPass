@@ -557,6 +557,17 @@
     }
     return '';
   }
+  // Modulo di cambio password: un campo «password attuale» e uno o due «password nuova» (dalle indicazioni del sito),
+  // oppure tre campi password in fila (vecchia, nuova, ripeti). Altrimenti null: è un accesso o un'iscrizione.
+  function campiCambio(pw) {
+    const campi = passwordDelForm(pw);
+    const ac = (x) => (x.autocomplete || '').toLowerCase();
+    const attuale = campi.find((x) => ac(x).includes('current-password'));
+    const nuove = campi.filter((x) => ac(x).includes('new-password'));
+    if (attuale && nuove.length) return { vecchia: attuale.value, nuova: nuove[0].value, ripeti: nuove[1] ? nuove[1].value : null };
+    if (campi.length >= 3) return { vecchia: campi[0].value, nuova: campi[1].value, ripeti: campi[2].value };
+    return null;
+  }
   let ultimo = '';
   async function forseSalva(form) {
     await eEscluso();
@@ -566,7 +577,19 @@
     // Contano solo i testi lunghi che si vedono: n8n ne ha uno nascosto nella pagina di accesso.
     if ([...((form || document).querySelectorAll?.('textarea') || [])].some(visibile) || form?.closest?.('[data-digipass-ignore]')) return;
     const pw = [...(form || document).querySelectorAll('input[type=password]')].find((p) => p.value);
-    if (!pw || eIscrizione(pw) && passwordDelForm(pw).length >= 3) return; // cambio password con 3 campi: si lascia stare
+    if (!pw) return;
+    // Cambio password del sito (vecchia, nuova, ripeti nuova): si chiede di aggiornare la voce che ha la password vecchia.
+    const cambio = campiCambio(pw);
+    if (cambio) {
+      if (!cambio.vecchia || !cambio.nuova || cambio.ripeti !== null && cambio.ripeti !== cambio.nuova) return;
+      const chiaveC = `cambio\n${cambio.vecchia}\n${cambio.nuova}`;
+      if (chiaveC === ultimo) return;
+      ultimo = chiaveC;
+      const rc = await chiedi({ a: 'cambioPassword', utente: campiUtente(pw)?.value || '', vecchia: cambio.vecchia, nuova: cambio.nuova });
+      if (rc?.proposta) setTimeout(() => mostraProposta(rc.proposta, cambio.nuova), 1200);
+      return;
+    }
+    if (eIscrizione(pw) && passwordDelForm(pw).length >= 3) return;
     const utente = campiUtente(pw)?.value || '';
     const chiave = `${utente}\n${pw.value}`;
     if (chiave === ultimo) return;
